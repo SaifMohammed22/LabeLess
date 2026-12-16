@@ -6,7 +6,6 @@ Conventions (other modules depend on these):
 """
 
 import math
-
 import torch
 
 
