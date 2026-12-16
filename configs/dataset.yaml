@@ -1,9 +1,7 @@
-data_dir: "data/cifar10"
-download: True
-size: 32
-batch_size: 32
-shuffle: True # default for training loaders; pass shuffle=False for test
-num_workers: 2
+# CIFAR-10 settings are not read from this file.
+#   paths:        src/labeless/dataset/cifar10.py (data/cifar10, data/splits)
+#   splits/stats: data/splits/, written once by scripts/make_splits.py
+#   batch size, workers, label fraction: arguments of get_loaders / get_unlabeled_loader
 classes:
   [
     "plane",
