@@ -222,6 +222,7 @@ __marimo__/
 # Data
 data/*
 !data/.gitkeep
+!data/splits/
 
 # WandB
 wandb/
