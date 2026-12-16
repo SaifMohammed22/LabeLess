@@ -1,0 +1,45 @@
+import numpy as np
+import pytest
+
+from labeless.dataset.splits import make_splits
+
+LABELS = np.repeat(np.arange(10), 5000)
+
+
+@pytest.fixture(scope="module")
+def splits() -> dict[str, np.ndarray]:
+    return make_splits(LABELS, seed=0)
+
+
+def test_sizes(splits):
+    sizes = {name: len(idx) for name, idx in splits.items()}
+    assert sizes == {"train": 45_000, "val": 5_000, "sub_1": 450, "sub_10": 4_500}
+
+
+@pytest.mark.parametrize("name, per_class", [("val", 500), ("sub_1", 45), ("sub_10", 450)])
+def test_per_class_counts(splits, name, per_class):
+    counts = np.bincount(LABELS[splits[name]], minlength=10)
+    assert (counts == per_class).all()
+
+
+def test_train_val_disjoint_and_cover_everything(splits):
+    assert np.intersect1d(splits["train"], splits["val"]).size == 0
+    assert np.array_equal(np.union1d(splits["train"], splits["val"]), np.arange(50_000))
+
+
+def test_subsets_are_nested(splits):
+    assert np.isin(splits["sub_1"], splits["sub_10"]).all()
+    assert np.isin(splits["sub_10"], splits["train"]).all()
+
+
+def test_arrays_are_sorted_int64(splits):
+    for idx in splits.values():
+        assert idx.dtype == np.int64
+        assert (np.diff(idx) > 0).all()
+
+
+def test_same_seed_is_identical_different_seed_differs(splits):
+    again = make_splits(LABELS, seed=0)
+    assert all(np.array_equal(splits[k], again[k]) for k in splits)
+    assert not np.array_equal(splits["val"], make_splits(LABELS, seed=1)["val"])
+
