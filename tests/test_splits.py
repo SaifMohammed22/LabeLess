@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 import torch
+from PIL import Image
 
 from labeless.dataset.cifar10 import build_transform
 from labeless.dataset.splits import make_splits
@@ -46,10 +47,24 @@ def test_same_seed_is_identical_different_seed_differs(splits):
     assert not np.array_equal(splits["val"], make_splits(LABELS, seed=1)["val"])
 
 
+def _pil_image() -> Image.Image:
+    """A fixed random 32x32 RGB image, in the PIL format CIFAR10 returns."""
+    return Image.fromarray(np.random.default_rng(0).integers(0, 256, (32, 32, 3), dtype=np.uint8))
+
+
 def test_eval_transform_is_deterministic():
-    image = np.random.default_rng(0).integers(0, 256, (32, 32, 3), dtype=np.uint8)
+    image = _pil_image()
     tf = build_transform(mean=[0.5] * 3, std=[0.25] * 3, train=False)
 
     first, second = tf(image), tf(image)
     assert first.shape == (3, 32, 32) and first.dtype == torch.float32
     assert torch.equal(first, second)
+
+
+def test_train_transform_is_random():
+    image = _pil_image()
+    tf = build_transform(mean=[0.5] * 3, std=[0.25] * 3, train=True)
+
+    torch.manual_seed(0)
+    outputs = [tf(image) for _ in range(10)]
+    assert not all(torch.equal(outputs[0], out) for out in outputs[1:])
