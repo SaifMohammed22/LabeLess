@@ -1,36 +1,31 @@
+"""CIFAR-10 preprocessing transforms and normalization stats."""
+
+import json
+from pathlib import Path
+
 import torch
-from torch.utils.data import DataLoader
-from torchvision.datasets import CIFAR10
 from torchvision.transforms import v2
 
-
-def build_transform(cfg, is_train=True):
-    if is_train:
-        transform = v2.Compose([
-            v2.ToImage(),
-            v2.RandomResizedCrop(size=cfg.size, antialias=True),
-            v2.RandomHorizontalFlip(p=0.5),
-            v2.ToDtype(torch.float32, scale=True),
-            v2.Normalize(mean=cfg.mean, std=cfg.std),
-            v2.RandomErasing(),
-        ])
-    else:
-        transform = v2.Compose([
-            v2.ToImage(),
-            v2.Resize((cfg.size, cfg.size)),
-            v2.ToDtype(torch.float32, scale=True),
-            v2.Normalize(mean=cfg.mean, std=cfg.std),
-        ])
-    return transform
+DATA_ROOT = Path(__file__).resolve().parents[3] / "data"
+STATS_FILE = DATA_ROOT / "splits" / "norm_stats.json"
 
 
-def build_loader(cfg, dataset, shuffle=None, drop_last=False):
-    if shuffle is None:
-        shuffle = cfg.shuffle
-    return DataLoader(dataset, batch_size=cfg.batch_size, shuffle=shuffle,
-                      num_workers=cfg.num_workers, drop_last=drop_last)
+def build_transform(mean: list[float], std: list[float], train: bool) -> v2.Compose:
+    augment = [v2.RandomCrop(32, padding=4), v2.RandomHorizontalFlip()] if train else []
+    return v2.Compose([
+        *augment,
+        v2.ToImage(),
+        v2.ToDtype(torch.float32, scale=True),
+        v2.Normalize(mean=mean, std=std),
+    ])
 
 
-def download_cifar10(cfg, transform, is_train=True, download=True):
-    return CIFAR10(root=cfg.data_dir, train=is_train,
-                   transform=transform, download=download)
+def _require(path: Path) -> Path:
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found: run scripts/make_splits.py first.")
+    return path
+
+
+def load_norm_stats() -> tuple[list[float], list[float]]:
+    stats = json.loads(_require(STATS_FILE).read_text())
+    return stats["mean"], stats["std"]

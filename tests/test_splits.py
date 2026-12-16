@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
+import torch
 
+from labeless.dataset.cifar10 import build_transform
 from labeless.dataset.splits import make_splits
 
 LABELS = np.repeat(np.arange(10), 5000)
@@ -43,3 +45,11 @@ def test_same_seed_is_identical_different_seed_differs(splits):
     assert all(np.array_equal(splits[k], again[k]) for k in splits)
     assert not np.array_equal(splits["val"], make_splits(LABELS, seed=1)["val"])
 
+
+def test_eval_transform_is_deterministic():
+    image = np.random.default_rng(0).integers(0, 256, (32, 32, 3), dtype=np.uint8)
+    tf = build_transform(mean=[0.5] * 3, std=[0.25] * 3, train=False)
+
+    first, second = tf(image), tf(image)
+    assert first.shape == (3, 32, 32) and first.dtype == torch.float32
+    assert torch.equal(first, second)
