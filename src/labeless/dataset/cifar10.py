@@ -27,9 +27,9 @@ def build_transform(mean: list[float], std: list[float], train: bool) -> v2.Comp
     ])
 
 
-def _require(path: Path) -> Path:
+def _require(path: Path, script: str = "scripts/make_splits.py") -> Path:
     if not path.exists():
-        raise FileNotFoundError(f"{path} not found: run scripts/make_splits.py first.")
+        raise FileNotFoundError(f"{path} not found: run {script} first.")
     return path
 
 
@@ -57,7 +57,8 @@ class UnlabeledDataset(Dataset):
 
 
 def _cifar(train: bool, transform: v2.Compose) -> CIFAR10:
-    return CIFAR10(root=CIFAR_DIR, train=train, transform=transform, download=True)
+    _require(CIFAR_DIR / CIFAR10.base_folder, script="scripts/download_data.py")
+    return CIFAR10(root=CIFAR_DIR, train=train, transform=transform, download=False)
 
 
 def _make_loader(
