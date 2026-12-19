@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from labeless.models.mae import random_masking
+from labeless.models.mae import MAE, random_masking
 
 B, L, N_KEEP = 4, 64, 16
 
@@ -44,3 +44,57 @@ def test_masking_is_random(masking):
     _, _, other = random_masking(B, L, 0.75, "cpu")
     assert not torch.equal(mask, other)
 
+
+# --- MAE ---------------------------------------------------------------------
+
+@pytest.fixture
+def mae() -> MAE:
+    torch.manual_seed(0)
+    return MAE()
+
+
+@pytest.fixture
+def imgs() -> torch.Tensor:
+    torch.manual_seed(1)
+    return torch.randn(B, 3, 32, 32)
+
+
+@torch.no_grad()
+def test_unshuffle_puts_every_token_back_at_its_patch(mae, masking):
+    ids_keep, ids_restore, mask = masking
+    D = mae.mask_token.shape[-1]
+    tokens = ids_keep.float().unsqueeze(-1).expand(-1, -1, D)  # token value = its patch id
+    mae.mask_token.fill_(-1.0)
+
+    out = mae._unshuffle(tokens, ids_restore)[..., 0]  # (B, L)
+
+    expected = torch.where(mask == 0, torch.arange(L).float().expand(B, L), torch.tensor(-1.0))
+    assert torch.equal(out, expected)
+
+
+def test_forward_shapes_and_finite_loss(mae, imgs):
+    loss, pred, mask = mae(imgs)
+    assert pred.shape == (B, L, 48)
+    assert mask.shape == (B, L)
+    assert loss.ndim == 0 and torch.isfinite(loss)
+
+
+@torch.no_grad()
+def test_visible_patches_do_not_affect_loss(mae, imgs):
+    _, pred, mask = mae(imgs)
+    noisy = pred + torch.randn_like(pred) * (1 - mask).unsqueeze(-1)
+
+    assert torch.equal(mae.forward_loss(imgs, pred, mask), mae.forward_loss(imgs, noisy, mask))
+
+
+def test_all_parameters_get_gradients(mae, imgs):
+    loss, _, _ = mae(imgs)
+    loss.backward()
+
+    no_grad = [name for name, p in mae.named_parameters() if p.grad is None or not p.grad.any()]
+    assert no_grad == []
+
+
+def test_decoder_param_count(mae):
+    n = sum(p.numel() for name, p in mae.named_parameters() if not name.startswith("encoder."))
+    assert n == 824_368
