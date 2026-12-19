@@ -6,7 +6,9 @@ import torch
 from omegaconf import OmegaConf
 from torch.utils.data import DataLoader
 
+from labeless.models.encoder import ViTEncoder
 from labeless.models.mae import MAE
+from labeless.training.export import export_encoder
 from labeless.training.pretrain import NO_DECAY_TOKENS, load_checkpoint, lr_at, param_groups, train
 
 TINY_MODEL = dict(
@@ -88,6 +90,16 @@ def test_resume_matches_an_uninterrupted_run(tmp_path):
 
     a, b = load_checkpoint(full / "last.pt")["model"], load_checkpoint(resumed / "last.pt")["model"]
     assert all(torch.equal(a[k], b[k]) for k in a)
+
+
+def test_exported_encoder_loads_strictly(tmp_path):
+    train(tiny_cfg(tmp_path, epochs=1), fake_loader(), "cpu")
+    export_encoder(tmp_path / "last.pt", tmp_path / "encoder.pt")
+
+    exported = torch.load(tmp_path / "encoder.pt", weights_only=True)
+    ViTEncoder(**exported["config"]).load_state_dict(exported["encoder"], strict=True)
+    assert exported["epoch"] == 1
+    assert set(exported["norm_stats"]) == {"mean", "std"}
 
 
 def test_amp_on_cpu_is_rejected(tmp_path):
