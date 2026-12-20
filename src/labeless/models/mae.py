@@ -6,17 +6,34 @@ from torch import nn
 from labeless.models.encoder import Block, ViTEncoder, sincos_2d_pos_embed
 from labeless.models.patch import patchify
 
+PATCH_NORM_EPS = 1e-6
+
+
+def normalize_patches(target: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Normalize each patch by its own mean and (unbiased) variance.
+
+    target (B, L, D) -> (normed (B, L, D), mean (B, L, 1), var (B, L, 1)).
+    Invert with normed * sqrt(var + PATCH_NORM_EPS) + mean.
+    """
+    mean = target.mean(dim=-1, keepdim=True)
+    var = target.var(dim=-1, keepdim=True)
+    return (target - mean) / (var + PATCH_NORM_EPS) ** 0.5, mean, var
+
 
 def random_masking(
-    B: int, L: int, mask_ratio: float, device: torch.device | str
+    B: int,
+    L: int,
+    mask_ratio: float,
+    device: torch.device | str,
+    generator: torch.Generator | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Pick a random subset of patches to keep, independently per image.
 
     Returns ids_keep (B, n_keep), ids_restore (B, L) and mask (B, L) with 1 = hidden,
-    where n_keep = int(L * (1 - mask_ratio)).
+    where n_keep = int(L * (1 - mask_ratio)). Pass `generator` for a reproducible mask.
     """
     n_keep = int(L * (1 - mask_ratio))
-    noise = torch.rand(B, L, device=device)
+    noise = torch.rand(B, L, device=device, generator=generator)
     ids_shuffle = noise.argsort(dim=1)  # (B, L) random permutation per row
     ids_restore = ids_shuffle.argsort(dim=1)  # (B, L) its inverse
     ids_keep = ids_shuffle[:, :n_keep]  # (B, n_keep)
@@ -89,9 +106,7 @@ class MAE(nn.Module):
         pred = pred.float()
         target = patchify(imgs, self.patch_size)  # (B, L, p*p*C)
         if self.norm_pix_loss:
-            mean = target.mean(dim=-1, keepdim=True)
-            var = target.var(dim=-1, keepdim=True)
-            target = (target - mean) / (var + 1e-6) ** 0.5
+            target, _, _ = normalize_patches(target)
 
         loss = ((pred - target) ** 2).mean(dim=-1)  # (B, L) per-patch MSE
         return (loss * mask).sum() / mask.sum()

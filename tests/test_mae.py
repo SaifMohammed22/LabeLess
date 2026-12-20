@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from labeless.models.mae import MAE, random_masking
+from labeless.models.mae import PATCH_NORM_EPS, MAE, normalize_patches, random_masking
 
 B, L, N_KEEP = 4, 64, 16
 
@@ -43,6 +43,22 @@ def test_masking_is_random(masking):
     _, _, mask = masking
     _, _, other = random_masking(B, L, 0.75, "cpu")
     assert not torch.equal(mask, other)
+
+
+
+def test_same_generator_seed_gives_the_same_mask():
+    first = random_masking(B, L, 0.75, "cpu", generator=torch.Generator().manual_seed(0))
+    again = random_masking(B, L, 0.75, "cpu", generator=torch.Generator().manual_seed(0))
+    other = random_masking(B, L, 0.75, "cpu", generator=torch.Generator().manual_seed(1))
+    assert all(torch.equal(a, b) for a, b in zip(first, again))
+    assert not torch.equal(first[2], other[2])
+
+
+def test_normalize_patches_round_trip():
+    target = torch.randn(B, L, 48, generator=torch.Generator().manual_seed(0)) * 3 + 1
+    normed, mean, var = normalize_patches(target)
+    assert mean.shape == var.shape == (B, L, 1)
+    torch.testing.assert_close(normed * (var + PATCH_NORM_EPS) ** 0.5 + mean, target)
 
 
 # --- MAE ---------------------------------------------------------------------
