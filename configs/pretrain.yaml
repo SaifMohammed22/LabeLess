@@ -1,0 +1,28 @@
+# MAE pretraining. Any key can be overridden on the command line, e.g.
+#   python scripts/pretrain_mae.py --device cuda epochs=200 out_dir=/kaggle/working/pretrain
+
+epochs: 200
+warmup_epochs: 20
+batch_size: 512
+blr: 1.5e-4            # base LR; actual peak lr = blr * batch_size / 256
+min_lr: 1.0e-6
+weight_decay: 0.05
+betas: [0.9, 0.95]
+mask_ratio: 0.75
+amp: true              # fp16 autocast + GradScaler; needs --device cuda
+num_workers: 2
+seed: 0
+out_dir: outputs/pretrain
+save_every: 25         # also keep a copy as epoch_XXX.pt every N epochs
+
+model:                 # MAE architecture (encoder = ViT-Tiny)
+  img_size: 32
+  patch_size: 4
+  dim: 192
+  depth: 12
+  heads: 3
+  decoder_dim: 128
+  decoder_depth: 4
+  decoder_heads: 4
+  mlp_ratio: 4.0
+  norm_pix_loss: true

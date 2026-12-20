@@ -226,3 +226,6 @@ data/*
 
 # WandB
 wandb/
+
+# Training outputs (checkpoints, logs)
+outputs/

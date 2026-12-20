@@ -85,7 +85,8 @@ class MAE(nn.Module):
         return x[:, 1:]  # (B, L, p*p*C)
 
     def forward_loss(self, imgs: torch.Tensor, pred: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        """Mean squared error over the hidden patches only."""
+        """Mean squared error over the hidden patches only, always in fp32."""
+        pred = pred.float()
         target = patchify(imgs, self.patch_size)  # (B, L, p*p*C)
         if self.norm_pix_loss:
             mean = target.mean(dim=-1, keepdim=True)
