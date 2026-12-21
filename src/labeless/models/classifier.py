@@ -21,7 +21,12 @@ def _parse_checkpoint(ckpt):
 
 
 class Classifier(nn.Module):
-    def __init__(self, ckpt_path: str | Path | None = None, num_classes: int = 10, freeze: bool = False):
+    def __init__(
+        self,
+        ckpt_path: str | Path | None = None,
+        num_classes: int = 10,
+        freeze: bool = False
+    ):
         super().__init__()
         state, cfg = None, {}
         if ckpt_path is not None:
@@ -37,7 +42,7 @@ class Classifier(nn.Module):
         self.head_norm = nn.LayerNorm(self.embed_dim)
         self.head = nn.Linear(self.embed_dim, num_classes)
 
-    def forward(self, x) :
+    def forward(self, x):
         x = self.encoder(x)
         cls = x[:, 0]
         return self.head(self.head_norm(cls))
