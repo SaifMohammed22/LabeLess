@@ -21,7 +21,7 @@ def _parse_checkpoint(ckpt):
 
 
 class Classifier(nn.Module):
-    def __init__(self, ckpt_path: str | Path | None = None, num_classes: int = 10):
+    def __init__(self, ckpt_path: str | Path | None = None, num_classes: int = 10, freeze: bool = False):
         super().__init__()
         state, cfg = None, {}
         if ckpt_path is not None:
@@ -29,6 +29,8 @@ class Classifier(nn.Module):
                               weights_only=True)
             state, cfg = _parse_checkpoint(ckpt)
         self.encoder = ViTEncoder(**cfg)
+        if freeze:
+            self.encoder.requires_grad_(False)
         if state is not None:
             self.encoder.load_state_dict(state, strict=True)
         self.embed_dim = self.encoder.cls_token.shape[-1]

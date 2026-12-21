@@ -103,3 +103,45 @@ def test_incomplete_checkpoint_raises(tmp_path):
     )
     with pytest.raises(RuntimeError):
         Classifier(ckpt_path=path)
+
+def _one_step(tmp_path, imgs, freeze):
+    """Train a tiny classifier for one step; return it with its weights from before."""
+    torch.manual_seed(0)
+    path = tmp_path / "encoder.pt"
+    torch.save(
+        {"encoder": ViTEncoder(**TINY_ENCODER).state_dict(), "config": TINY_ENCODER},
+        path,
+    )
+    model = Classifier(ckpt_path=path, freeze=freeze)
+    before = {name: p.detach().clone() for name, p in model.named_parameters()}
+
+    # All parameters on purpose: freezing must hold even if the optimizer gets them.
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-2)
+    labels = torch.arange(len(imgs))
+    nn.functional.cross_entropy(model(imgs), labels).backward()
+    optimizer.step()
+    return model, before
+
+
+def _changed(model, before, prefix):
+    return [
+        not torch.equal(p, before[name])
+        for name, p in model.named_parameters()
+        if name.startswith(prefix)
+    ]
+
+
+def test_frozen_encoder_does_not_train(tmp_path, imgs):
+    model, before = _one_step(tmp_path, imgs, freeze=True)
+
+    assert all(p.grad is None for p in model.encoder.parameters())
+    assert not any(_changed(model, before, "encoder."))
+    assert all(_changed(model, before, "head."))
+    assert all(_changed(model, before, "head_norm."))
+
+
+def test_unfrozen_encoder_trains(tmp_path, imgs):
+    model, before = _one_step(tmp_path, imgs, freeze=False)
+
+    assert any(_changed(model, before, "encoder."))
+    assert all(_changed(model, before, "head."))
