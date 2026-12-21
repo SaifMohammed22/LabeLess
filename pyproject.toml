@@ -1,30 +1,22 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "LabelLess"
+name = "labeless"
 version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
     "torch",
     "torchvision",
-    "lerobot[dataset]",
-    "av>=15.0.0,<16.0.0",
-    "scipy>=1.13.0",
-    "wandb",
-    "hydra-core",
-    "pyyaml",
+    "numpy",
     "omegaconf",
-    "colorama",
-    "tqdm",
-    "opencv-python",
     "matplotlib",
-    "lightning",
-    "click",
-    "moviepy",
-    "imageio",
-    "einops",
-    "wandb-osh",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-
