@@ -22,6 +22,75 @@ We're mainly using [CIFAR10](https://cave.cs.toronto.edu/kriz/cifar.html): a dat
 
 ![Overview of the data pipeline, MAE pretraining (Stage 1) and classification (Stage 2)](assets/image.png)
 
+## How to run
+
+Run all commands from the repository root. Python 3.10 or newer is required.
+
+### Setup
+
+```bash
+pip install -e ".[dev]"
+python scripts/download_data.py
+```
+
+The data splits and normalization stats are already in `data/splits/`.
+
+### Stage 1: MAE pretraining
+
+```bash
+python scripts/pretrain_mae.py --device cuda epochs=800 warmup_epochs=40
+```
+
+These are the settings of our 800-epoch checkpoint; the other values are the defaults in `configs/pretrain.yaml`, and any of them can be overridden the same way. Checkpoints and the loss log go to `outputs/pretrain/`. Rerunning the command resumes from `last.pt`.
+
+To keep only the encoder:
+
+```bash
+python scripts/export_encoder.py outputs/pretrain/last.pt outputs/encoder.pt
+```
+
+### Stage 2: classification
+
+The sweep covers 2 initializations (random, MAE) x 2 protocols (linear probe, full fine-tuning) x 3 label fractions (1%, 10%, 100%) x 3 seeds:
+
+```bash
+python scripts/run_sweep.py --device cuda --ckpt outputs/encoder.pt --out outputs/results.csv
+```
+
+`--ckpt` accepts an exported encoder or a full pretraining checkpoint. Results are appended run by run, and rerunning the command skips finished runs.
+
+A quick check on CPU, without a checkpoint:
+
+```bash
+python scripts/run_sweep.py --device cpu --inits random --protocols probe --fractions 0.01 --seeds 0 --epochs 1 --out outputs/smoke.csv
+```
+
+### Tests
+
+```bash
+pytest
+```
+
+
+## Pretraining results
+
+The MAE was pretrained for 800 epochs on the 45,000 unlabeled training images. The loss is the mean squared error on the hidden patches, with each target patch normalized by its own mean and variance.
+
+![MAE reconstruction loss and learning rate over 800 epochs](assets/pretrain_loss.png)
+
+Reconstructions of validation images with 75% of the patches hidden, using the same mask for every checkpoint:
+
+![Original, masked and reconstructed validation images at epochs 100, 400 and 800](assets/reconstructions.png)
+
+Visible patches are copied from the original. Because the model predicts normalized patches, each predicted patch is rescaled with the true mean and variance of that patch, so these images show the predicted structure, not predicted brightness or color.
+
+
+## Pretrained checkpoint
+
+The 800-epoch checkpoint is not stored in git. [Download it from Google Drive](https://drive.google.com/file/d/16xcLm0neA5vzFndDO-GuncKccOyYNInC/view?usp=sharing), save it as `outputs/last.zip` without unzipping it, and pass it to the sweep with `--ckpt outputs/last.zip`.
+
+To train it yourself instead, use the Stage 1 command above and pass `outputs/pretrain/last.pt` or the exported encoder to `--ckpt`.
+
 ## Project Structure
 
 ```text
@@ -54,6 +123,12 @@ LabeLess/
 ├── outputs/                 # checkpoints, logs, results (not in git)
 └── pyproject.toml
 ```
+
+## References
+
+- K. He, X. Chen, S. Xie, Y. Li, P. Dollár and R. Girshick. *Masked Autoencoders Are Scalable Vision Learners.* CVPR, 2022.
+- A. Dosovitskiy et al. *An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale.* ICLR, 2021.
+- A. Krizhevsky and G. Hinton. *Learning Multiple Layers of Features from Tiny Images.* Technical report, University of Toronto, 2009.
 
 ## Team
 - [Saif Mohammed](https://github.com/SaifMohammed22)
