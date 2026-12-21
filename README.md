@@ -18,6 +18,43 @@ Vision Transformers now dominate computer vision, yet they are **data-hungry** a
 ## Dataset
 We're mainly using [CIFAR10](https://cave.cs.toronto.edu/kriz/cifar.html): a dataset consists of 60000 32x32 colour images in 10 classes, with 6000 images per class. There are 50000 training images and 10000 test images.
 
+## Project Scheme
+
+![Overview of the data pipeline, MAE pretraining (Stage 1) and classification (Stage 2)](assets/image.png)
+
+## Project Structure
+
+```text
+LabeLess/
+├── assets/                  # figures used in this README
+├── configs/
+│   ├── pretrain.yaml        # MAE pretraining hyperparameters
+│   ├── base.yaml
+│   └── dataset.yaml         # CIFAR-10 class names
+├── data/
+│   ├── cifar10/             # downloaded dataset (not in git)
+│   └── splits/              # fixed split indices and normalization stats
+├── scripts/
+│   ├── download_data.py     # download CIFAR-10
+│   ├── make_splits.py       # create the splits and stats
+│   ├── overfit_mae.py       # MAE sanity check on 8 images
+│   ├── pretrain_mae.py      # Stage 1: pretraining
+│   ├── export_encoder.py    # save the encoder without the decoder
+│   ├── plot_pretrain_loss.py
+│   ├── plot_reconstructions.py
+│   └── run_sweep.py         # Stage 2: the 36 classification runs
+├── src/labeless/
+│   ├── dataset/             # splits, transforms, data loaders
+│   ├── models/              # patchify, ViT-Tiny encoder, MAE, classifier
+│   ├── training/            # pretraining, encoder export, fine-tuning
+│   ├── evaluation/          # top-1 accuracy
+│   ├── visualization/       # MAE reconstructions
+│   └── utils/
+├── tests/                   # pytest suite
+├── outputs/                 # checkpoints, logs, results (not in git)
+└── pyproject.toml
+```
+
 ## Team
 - [Saif Mohammed](https://github.com/SaifMohammed22)
 - [Mennat Allah Khalifa](https://github.com/Menna1812)
