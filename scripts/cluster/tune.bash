@@ -19,10 +19,10 @@ export PYTHONPATH=src
 
 if [ "$SLURM_ARRAY_TASK_ID" -eq 0 ]; then
     PROTOCOL=finetune
-    LRS=(2e-4 5e-4 1e-3)
+    LRS=(5e-5 1e-4)   # round 2: round 1 (2e-4 5e-4 1e-3) was best at 2e-4, the lowest
 else
     PROTOCOL=probe
-    LRS=(3e-4 1e-3 3e-3)
+    LRS=(1e-2 3e-2)   # round 2: round 1 (3e-4 1e-3 3e-3) was best at 3e-3, the highest
 fi
 
 echo "node: $(hostname)  protocol: ${PROTOCOL}"
