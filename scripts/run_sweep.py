@@ -43,9 +43,18 @@ BUDGET_FIELDS = ["epochs", "warmup_epochs", "batch_size", "peak_lr"]
 FIELDS = [*KEY_FIELDS, *BUDGET_FIELDS, "best_val_acc", "test_acc"]
 
 
-def budget_for(protocol: str, fraction: float, epochs: int | None = None) -> dict:
-    """Hyperparameters of a run; `epochs` overrides the default (for smoke tests)."""
-    budget = {**BUDGET[fraction], "peak_lr": PEAK_LR[protocol]}
+def budget_for(
+    protocol: str,
+    fraction: float,
+    epochs: int | None = None,
+    peak_lr: float | None = None,
+    batch_size: int | None = None,
+) -> dict:
+    """Hyperparameters of a run; the optional arguments override the defaults
+    (`epochs` for smoke tests, `peak_lr` and `batch_size` for tuning)."""
+    budget = {**BUDGET[fraction], "peak_lr": PEAK_LR[protocol] if peak_lr is None else peak_lr}
+    if batch_size is not None:
+        budget["batch_size"] = batch_size
     if epochs is not None:
         budget["epochs"] = epochs
         budget["warmup_epochs"] = min(budget["warmup_epochs"], epochs - 1)
@@ -110,6 +119,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--fractions", nargs="+", type=float, choices=FRACTIONS, default=FRACTIONS)
     parser.add_argument("--seeds", nargs="+", type=int, default=SEEDS)
     parser.add_argument("--epochs", type=int, help="override the epoch budget, e.g. for a smoke test")
+    parser.add_argument("--peak-lr", type=float, help="override the peak learning rate (for tuning)")
+    parser.add_argument("--batch-size", type=int, help="override the batch size (for tuning)")
     parser.add_argument("--num-workers", type=int, default=2)
     args = parser.parse_args(argv)
 
@@ -119,6 +130,11 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"The mae init needs --ckpt pointing to a checkpoint file, got {args.ckpt}.")
     if args.epochs is not None and args.epochs < 1:
         sys.exit("--epochs must be at least 1.")
+    if args.peak_lr is not None and args.peak_lr <= 0:
+        sys.exit("--peak-lr must be positive.")
+    if args.batch_size is not None and args.batch_size < 1:
+        sys.exit("--batch-size must be at least 1.")
+    overrides = {"epochs": args.epochs, "peak_lr": args.peak_lr, "batch_size": args.batch_size}
 
     done = read_results(args.out)
     runs = list(itertools.product(args.inits, args.protocols, args.fractions, args.seeds))
@@ -126,7 +142,7 @@ def main(argv: list[str] | None = None) -> None:
     # Check before training anything: one CSV must never mix two budgets.
     for init, protocol, fraction, seed in runs:
         row = done.get((init, protocol, str(fraction), str(seed)))
-        budget = budget_for(protocol, fraction, args.epochs)
+        budget = budget_for(protocol, fraction, **overrides)
         if row and any(row[field] != str(budget[field]) for field in BUDGET_FIELDS):
             sys.exit(f"{args.out} holds runs with a different budget; use another --out.")
 
@@ -138,7 +154,7 @@ def main(argv: list[str] | None = None) -> None:
         print(name, flush=True)
         row = run_one(
             init, protocol, fraction, seed, args.ckpt, args.device,
-            budget_for(protocol, fraction, args.epochs), args.num_workers,
+            budget_for(protocol, fraction, **overrides), args.num_workers,
         )
         append_result(args.out, row)
         print(f"  val {row['best_val_acc']:.4f}  test {row['test_acc']:.4f}")

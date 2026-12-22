@@ -76,3 +76,20 @@ def test_mae_init_needs_a_checkpoint(sweep, calls, tmp_path):
     with pytest.raises(SystemExit, match="--ckpt"):
         sweep.main(["--device", "cpu", "--out", str(tmp_path / "results.csv")])
     assert calls == []
+
+
+def test_peak_lr_and_batch_size_overrides(sweep):
+    default = sweep.budget_for("finetune", 0.1)
+    tuned = sweep.budget_for("finetune", 0.1, peak_lr=2e-4, batch_size=128)
+    assert tuned["peak_lr"] == 2e-4 and tuned["batch_size"] == 128
+    assert tuned["epochs"] == default["epochs"]
+    assert default["peak_lr"] == sweep.PEAK_LR["finetune"]
+
+
+def test_refuses_to_mix_learning_rates_in_one_csv(sweep, calls, args):
+    sweep.main([*args, "--peak-lr", "0.0002"])
+    calls.clear()
+
+    with pytest.raises(SystemExit, match="different budget"):
+        sweep.main([*args, "--peak-lr", "0.001"])
+    assert calls == []
