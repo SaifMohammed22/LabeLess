@@ -29,14 +29,15 @@ PROTOCOLS = ("probe", "finetune")
 FRACTIONS = (0.01, 0.1, 1.0)
 SEEDS = (0, 1, 2)
 
-# Training budget, identical for both inits. These are untuned starting values:
-# tune them on validation accuracy before the real sweep.
+# Training budget, identical for both inits. Epochs, warmup and batch size are untuned.
 BUDGET = {
     0.01: {"epochs": 100, "warmup_epochs": 10, "batch_size": 64},
     0.1: {"epochs": 100, "warmup_epochs": 10, "batch_size": 256},
     1.0: {"epochs": 50, "warmup_epochs": 5, "batch_size": 256},
 }
-PEAK_LR = {"probe": 1e-3, "finetune": 5e-4}
+# Tuned on validation accuracy only: MAE init, 10% labels, seed 0, grid 5e-5..1e-3 (finetune)
+# and 3e-4..3e-2 (probe). Used unchanged for every fraction, seed and init.
+PEAK_LR = {"probe": 1e-2, "finetune": 2e-4}
 
 KEY_FIELDS = ["init", "protocol", "fraction", "seed"]
 BUDGET_FIELDS = ["epochs", "warmup_epochs", "batch_size", "peak_lr"]
