@@ -1,0 +1,7 @@
+init,protocol,fraction,seed,epochs,warmup_epochs,batch_size,peak_lr,best_val_acc,test_acc
+random,probe,0.01,2,100,10,64,0.01,0.2726,0.2807
+random,probe,0.1,2,100,10,256,0.01,0.3394,0.3495
+random,probe,1.0,2,50,5,256,0.01,0.3776,0.3862
+random,finetune,0.01,2,100,10,64,0.0002,0.3246,0.3264
+random,finetune,0.1,2,100,10,256,0.0002,0.5242,0.5292
+random,finetune,1.0,2,50,5,256,0.0002,0.7758,0.7816
