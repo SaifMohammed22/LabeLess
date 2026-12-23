@@ -105,3 +105,60 @@ def parse_chosen(items: list[str]) -> dict[str, float]:
             raise ValueError(f"expected PROTOCOL=LR with PROTOCOL in {PROTOCOLS}, got {item!r}")
         chosen[protocol] = float(lr)
     return chosen
+
+
+def read_lld_tuning(paths: list[Path]) -> dict[tuple[float, float], float]:
+    """Validation accuracy per (peak_lr, layer_decay) from finetune_lld tuning CSVs."""
+    grid: dict[tuple[float, float], float] = {}
+    for path in paths:
+        with Path(path).open(newline="") as f:
+            for row in csv.DictReader(f):
+                if row["protocol"] != "finetune_lld":
+                    raise ValueError(f"{path}: expected finetune_lld runs, got {row['protocol']}")
+                key = (float(row["peak_lr"]), float(row["layer_decay"]))
+                if key in grid:
+                    raise ValueError(f"two runs for lr={key[0]:g}, decay={key[1]:g} (second copy in {path})")
+                grid[key] = float(row["best_val_acc"])
+    return grid
+
+
+def plot_lld_tuning(
+    grid: dict[tuple[float, float], float],
+    out_png: Path,
+    chosen: tuple[float, float] | None = None,
+    baseline_val: float | None = None,
+) -> None:
+    """Heatmap of validation accuracy over peak LR (rows) and decay (columns).
+
+    The chosen (peak_lr, decay) cell is outlined, by default the best one. `baseline_val` (the best
+    single-LR validation accuracy) is quoted in the caption line under the plot.
+    """
+    lrs = sorted({lr for lr, _ in grid})
+    decays = sorted({d for _, d in grid})
+    values = [[100 * grid[(lr, d)] if (lr, d) in grid else math.nan for d in decays] for lr in lrs]
+    if chosen is None:
+        chosen = max(grid, key=grid.get)
+    elif chosen not in grid:
+        raise ValueError(f"no run at lr={chosen[0]:g}, decay={chosen[1]:g}")
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.8))
+    image = ax.imshow(values, cmap="Blues", aspect="auto", origin="lower")
+    for i, lr in enumerate(lrs):
+        for j, d in enumerate(decays):
+            if (lr, d) in grid:
+                ax.text(j, i, f"{values[i][j]:.2f}", ha="center", va="center", fontsize=9,
+                        color="white" if values[i][j] > (100 * min(grid.values()) + 100 * max(grid.values())) / 2 else "black")
+    ax.add_patch(plt.Rectangle((decays.index(chosen[1]) - 0.5, lrs.index(chosen[0]) - 0.5), 1, 1,
+                               fill=False, edgecolor="#c0602b", linewidth=2.2))
+    ax.set_xticks(range(len(decays)), [f"{d:g}" for d in decays])
+    ax.set_yticks(range(len(lrs)), [f"{lr:g}" for lr in lrs])
+    ax.set_xlabel("Layer decay (per layer toward the embeddings)")
+    ax.set_ylabel("Peak learning rate (head)")
+    fig.colorbar(image, ax=ax, label="Validation accuracy (%)")
+    if baseline_val is not None:
+        fig.text(0.5, 0.01, f"Best single-LR fine-tune (same setup): {100 * baseline_val:.2f}%",
+                 ha="center", fontsize=8)
+    fig.tight_layout(rect=(0, 0.04, 1, 1) if baseline_val is not None else None)
+    fig.savefig(out_png, dpi=300)
+    fig.savefig(out_png.with_suffix(".pdf"))
+    plt.close(fig)
