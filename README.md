@@ -76,6 +76,17 @@ python scripts/plot_tuning.py results/tuning/*.csv results/tuning/tuning.png --c
 
 `analyze_results.py` refuses to run unless all 36 runs are present and both inits share one budget. See [results/README.md](results/README.md) for what each file in `results/` is.
 
+### Extension: layer-wise learning-rate decay
+
+Full fine-tuning can also use layer-wise LR decay: the head trains with the peak learning rate, and each block toward the embeddings gets it multiplied by one more factor of the decay. It is the protocol `finetune_lld`, which is not part of the 36-run sweep above. Tune the peak LR and decay on validation accuracy, then run the extension with the same budget and seeds as single-LR fine-tuning:
+
+```bash
+sbatch scripts/cluster/tune_lld.bash   # 3 peak LRs x 3 decays, MAE init, 10% labels, seed 0
+python scripts/run_sweep.py --device cuda --ckpt outputs/last.zip --inits mae --protocols finetune_lld --out outputs/results_lld.csv
+```
+
+On the cluster, set `PEAK_LR["finetune_lld"]` and `LAYER_DECAY` in `src/labeless/training/sweep.py` to the tuned values and commit, then `sbatch scripts/cluster/sweep_lld.bash`. Copy the CSVs next to the others in `results/raw/`; `analyze_results.py` then also writes `layer_decay_comparison.md`, a per-seed paired comparison against single-LR fine-tuning. The core table, figure and labels analysis do not change.
+
 ### Tests
 
 ```bash
@@ -143,7 +154,7 @@ LabeLess/
 │   ├── run_sweep.py         # Stage 2: the 36 classification runs
 │   ├── analyze_results.py   # Stage 2: merge CSVs, summary table, figure, labels analysis
 │   ├── plot_tuning.py       # Stage 2: learning-rate tuning plot
-│   └── cluster/             # Slurm scripts: sweep.bash, tune.bash
+│   └── cluster/             # Slurm scripts: sweep, tune, and the layer-decay extension
 ├── src/labeless/
 │   ├── dataset/             # splits, transforms, data loaders
 │   ├── models/              # patchify, ViT-Tiny encoder, MAE, classifier

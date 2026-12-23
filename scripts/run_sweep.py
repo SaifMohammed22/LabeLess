@@ -18,6 +18,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from labeless.settings import EXTENSION_PROTOCOLS  # noqa: E402
 from labeless.training.sweep import FRACTIONS, INITS, PROTOCOLS, SEEDS, run_sweep  # noqa: E402
 
 
@@ -27,12 +28,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, required=True, help="results CSV")
     parser.add_argument("--ckpt", type=Path, help="pretrained MAE checkpoint, needed for the mae init")
     parser.add_argument("--inits", nargs="+", choices=INITS, default=INITS)
-    parser.add_argument("--protocols", nargs="+", choices=PROTOCOLS, default=PROTOCOLS)
+    parser.add_argument("--protocols", nargs="+", choices=[*PROTOCOLS, *EXTENSION_PROTOCOLS],
+                        default=PROTOCOLS, help="finetune_lld = fine-tuning with layer-wise LR decay (extension)")
     parser.add_argument("--fractions", nargs="+", type=float, choices=FRACTIONS, default=FRACTIONS)
     parser.add_argument("--seeds", nargs="+", type=int, default=SEEDS)
     parser.add_argument("--epochs", type=int, help="override the epoch budget, e.g. for a smoke test")
     parser.add_argument("--peak-lr", type=float, help="override the peak learning rate (for tuning)")
     parser.add_argument("--batch-size", type=int, help="override the batch size (for tuning)")
+    parser.add_argument("--layer-decay", type=float, help="layer-wise LR decay factor, for finetune_lld (for tuning)")
     parser.add_argument("--num-workers", type=int, default=2)
     args = parser.parse_args(argv)
 
@@ -41,7 +44,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         run_sweep(
             args.out, args.device, args.ckpt, args.inits, args.protocols, args.fractions, args.seeds,
-            args.epochs, args.peak_lr, args.batch_size, args.num_workers,
+            args.epochs, args.peak_lr, args.batch_size, args.num_workers, args.layer_decay,
         )
     except ValueError as error:
         sys.exit(str(error))

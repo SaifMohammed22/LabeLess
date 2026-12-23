@@ -27,6 +27,7 @@ def load_results(paths: list[Path], allow_partial: bool = False) -> list[dict]:
                 runs[key] = {
                     "init": key[0], "protocol": key[1], "fraction": key[2], "seed": key[3],
                     **{field: float(row[field]) for field in BUDGET_FIELDS},
+                    "layer_decay": float(row["layer_decay"]) if row.get("layer_decay") else None,
                     "best_val_acc": float(row["best_val_acc"]),
                     "test_acc": float(row["test_acc"]),
                 }
@@ -39,7 +40,7 @@ def load_results(paths: list[Path], allow_partial: bool = False) -> list[dict]:
 
     budgets: dict[tuple, tuple] = {}
     for (init, protocol, fraction, seed), run in runs.items():
-        budget = tuple(run[field] for field in BUDGET_FIELDS)
+        budget = (*(run[field] for field in BUDGET_FIELDS), run["layer_decay"])
         if budgets.setdefault((protocol, fraction), budget) != budget:
             raise ValueError(
                 f"runs for protocol={protocol} fraction={fraction} do not share one budget "
@@ -71,6 +72,7 @@ def _pct(x: float) -> str:
 
 
 def write_table(summary: dict[tuple, dict], csv_path: Path, md_path: Path) -> None:
+    summary = {k: v for k, v in summary.items() if k[1] in PROTOCOLS}  # extension runs have their own table
     keys = sorted(summary, key=lambda k: (INITS.index(k[0]), PROTOCOLS.index(k[1]), k[2]))
     with csv_path.open("w", newline="") as f:
         writer = csv.writer(f)

@@ -87,3 +87,60 @@ def test_refuses_to_mix_learning_rates_in_one_csv(sweep, calls, args):
     with pytest.raises(ValueError, match="different budget"):
         sweep.run_sweep(**args, peak_lr=0.001)
     assert calls == []
+
+
+def test_layer_decay_protocol_is_not_part_of_the_default_36_runs(sweep, calls, args):
+    sweep.run_sweep(**args)
+    assert {protocol for _, protocol, *_ in calls} == {"probe", "finetune"}
+
+
+def test_layer_decay_budget_matches_finetune_except_for_the_decay(sweep):
+    plain = sweep.budget_for("finetune", 0.1)
+    lld = sweep.budget_for("finetune_lld", 0.1)
+    assert "layer_decay" not in plain
+    assert lld["layer_decay"] == sweep.LAYER_DECAY
+    assert {k: lld[k] for k in ("epochs", "warmup_epochs", "batch_size")} == {
+        k: plain[k] for k in ("epochs", "warmup_epochs", "batch_size")
+    }
+    assert sweep.budget_for("finetune_lld", 0.1, layer_decay=0.6)["layer_decay"] == 0.6
+
+
+def test_layer_decay_runs_are_written_with_their_decay(sweep, calls, args):
+    sweep.run_sweep(**args, inits=["mae"], protocols=["finetune_lld"], seeds=[0], layer_decay=0.8)
+    rows = sweep.read_results(args["out"])
+    assert len(rows) == 3
+    assert {row["layer_decay"] for row in rows.values()} == {"0.8"}
+
+
+def test_refuses_to_mix_layer_decays_in_one_csv(sweep, calls, args):
+    kwargs = {**args, "inits": ["mae"], "protocols": ["finetune_lld"], "seeds": [0]}
+    sweep.run_sweep(**kwargs, layer_decay=0.8)
+    calls.clear()
+    with pytest.raises(ValueError, match="different budget"):
+        sweep.run_sweep(**kwargs, layer_decay=0.7)
+    assert calls == []
+
+
+def test_layer_decay_must_be_valid_and_protocol_known(sweep, calls, args):
+    with pytest.raises(ValueError, match="layer-decay"):
+        sweep.run_sweep(**args, layer_decay=1.5)
+    with pytest.raises(ValueError, match="unknown protocols"):
+        sweep.run_sweep(**args, protocols=["nonsense"])
+
+
+def test_run_one_passes_the_layer_decay_to_finetune(sweep, monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_finetune(model, loaders, device, **kwargs):
+        seen.update(kwargs, trainable=all(p.requires_grad for p in model.encoder.parameters()))
+        return 0.5, 0.4
+
+    monkeypatch.setattr(sweep, "finetune", fake_finetune)
+    monkeypatch.setattr(sweep, "get_loaders", lambda *a, **k: None)
+    budget = sweep.budget_for("finetune_lld", 0.01, layer_decay=0.6)
+    sweep.run_one("random", "finetune_lld", 0.01, 0, None, "cpu", budget)
+    assert seen["layer_decay"] == 0.6 and seen["trainable"]
+
+    seen.clear()
+    sweep.run_one("random", "finetune", 0.01, 0, None, "cpu", sweep.budget_for("finetune", 0.01))
+    assert seen["layer_decay"] is None

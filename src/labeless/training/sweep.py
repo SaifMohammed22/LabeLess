@@ -13,7 +13,15 @@ import torch
 
 from labeless.dataset.cifar10 import get_loaders
 from labeless.models.classifier import Classifier
-from labeless.settings import BUDGET_FIELDS, FRACTIONS, INITS, KEY_FIELDS, PROTOCOLS, SEEDS
+from labeless.settings import (
+    BUDGET_FIELDS,
+    EXTENSION_PROTOCOLS,
+    FRACTIONS,
+    INITS,
+    KEY_FIELDS,
+    PROTOCOLS,
+    SEEDS,
+)
 from labeless.training.finetune import finetune
 
 # Training budget, identical for both inits. Epochs, warmup and batch size are untuned.
@@ -26,7 +34,13 @@ BUDGET = {
 # and 3e-4..3e-2 (probe). Used unchanged for every fraction, seed and init.
 PEAK_LR = {"probe": 1e-2, "finetune": 2e-4}
 
-FIELDS = [*KEY_FIELDS, *BUDGET_FIELDS, "best_val_acc", "test_acc"]
+# Extension: fine-tuning with layer-wise LR decay ("finetune_lld"). Same budget as "finetune"; the
+# peak LR (of the head) and the decay are tuned separately, on validation accuracy only.
+# Placeholders until tuned: see scripts/cluster/tune_lld.bash.
+PEAK_LR["finetune_lld"] = 1e-3
+LAYER_DECAY = 0.75
+
+FIELDS = [*KEY_FIELDS, *BUDGET_FIELDS, "layer_decay", "best_val_acc", "test_acc"]
 
 
 def budget_for(
@@ -35,10 +49,16 @@ def budget_for(
     epochs: int | None = None,
     peak_lr: float | None = None,
     batch_size: int | None = None,
+    layer_decay: float | None = None,
 ) -> dict:
     """Hyperparameters of a run; the optional arguments override the defaults
-    (`epochs` for smoke tests, `peak_lr` and `batch_size` for tuning)."""
+    (`epochs` for smoke tests, `peak_lr`, `batch_size` and `layer_decay` for tuning).
+
+    Only the finetune_lld protocol has a `layer_decay` entry.
+    """
     budget = {**BUDGET[fraction], "peak_lr": PEAK_LR[protocol] if peak_lr is None else peak_lr}
+    if protocol == "finetune_lld":
+        budget["layer_decay"] = LAYER_DECAY if layer_decay is None else layer_decay
     if batch_size is not None:
         budget["batch_size"] = batch_size
     if epochs is not None:
@@ -66,6 +86,7 @@ def run_one(
         epochs=budget["epochs"],
         warmup_epochs=budget["warmup_epochs"],
         peak_lr=budget["peak_lr"],
+        layer_decay=budget.get("layer_decay"),
     )
     return {
         "init": init, "protocol": protocol, "fraction": fraction, "seed": seed,
@@ -107,10 +128,12 @@ def run_sweep(
     peak_lr: float | None = None,
     batch_size: int | None = None,
     num_workers: int = 2,
+    layer_decay: float | None = None,
 ) -> None:
     """Run the requested settings, appending each result to `out` and skipping finished ones.
 
-    `epochs`, `peak_lr` and `batch_size` override the budget (smoke tests, tuning). Raises ValueError
+    `epochs`, `peak_lr`, `batch_size` and `layer_decay` override the budget (smoke tests, tuning);
+    `layer_decay` only matters for the finetune_lld protocol. Raises ValueError
     before training anything if the arguments are invalid or `out` holds runs with another budget.
     """
     if "mae" in inits and (ckpt is None or not Path(ckpt).is_file()):
@@ -121,7 +144,12 @@ def run_sweep(
         raise ValueError("--peak-lr must be positive.")
     if batch_size is not None and batch_size < 1:
         raise ValueError("--batch-size must be at least 1.")
-    overrides = {"epochs": epochs, "peak_lr": peak_lr, "batch_size": batch_size}
+    if layer_decay is not None and not 0 < layer_decay <= 1:
+        raise ValueError("--layer-decay must be in (0, 1].")
+    unknown = set(protocols) - {*PROTOCOLS, *EXTENSION_PROTOCOLS}
+    if unknown:
+        raise ValueError(f"unknown protocols: {sorted(unknown)}")
+    overrides = {"epochs": epochs, "peak_lr": peak_lr, "batch_size": batch_size, "layer_decay": layer_decay}
 
     out = Path(out)
     done = read_results(out)
@@ -131,7 +159,7 @@ def run_sweep(
     for init, protocol, fraction, seed in runs:
         row = done.get((init, protocol, str(fraction), str(seed)))
         budget = budget_for(protocol, fraction, **overrides)
-        if row and any(row[field] != str(budget[field]) for field in BUDGET_FIELDS):
+        if row and any(row.get(field) != str(budget[field]) for field in budget):
             raise ValueError(f"{out} holds runs with a different budget; use another --out.")
 
     for i, (init, protocol, fraction, seed) in enumerate(runs, start=1):
