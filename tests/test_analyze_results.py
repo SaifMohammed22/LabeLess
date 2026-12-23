@@ -1,21 +1,26 @@
 import csv
-import importlib.util
 import math
-from pathlib import Path
+import types
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "analyze_results.py"
+from labeless.analysis import report, results
+from labeless.settings import FRACTIONS, INITS, PROTOCOLS, SEEDS
+
 FIELDS = ["init", "protocol", "fraction", "seed", "epochs", "warmup_epochs", "batch_size",
           "peak_lr", "best_val_acc", "test_acc"]
 
 
 @pytest.fixture
 def an():
-    spec = importlib.util.spec_from_file_location("analyze_results", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """The results API plus the grid constants, under one name."""
+    return types.SimpleNamespace(
+        INITS=INITS, PROTOCOLS=PROTOCOLS, FRACTIONS=FRACTIONS, SEEDS=SEEDS,
+        load_results=results.load_results, summarize=results.summarize,
+        fraction_to_match=results.fraction_to_match,
+        write_labels_analysis=results.write_labels_analysis,
+        write_report=report.write_report,
+    )
 
 
 def fake_rows(an, drop=None, peak_lr=1e-3):
@@ -87,7 +92,7 @@ def test_inits_must_share_one_budget(an, tmp_path):
 def test_outputs_are_written(an, tmp_path):
     csv_path = write_csv(tmp_path / "a.csv", fake_rows(an))
     out = tmp_path / "out"
-    an.main([str(csv_path), "--out-dir", str(out)])
+    assert an.write_report([csv_path], out) == 36
     for name in ["summary.csv", "summary.md", "accuracy_vs_labels.png",
                  "accuracy_vs_labels.pdf", "labels_analysis.md"]:
         assert (out / name).stat().st_size > 0
@@ -95,10 +100,11 @@ def test_outputs_are_written(an, tmp_path):
     assert "MAE init, fine-tune" in table and "±" in table
 
 
-def test_incomplete_sweep_exits_with_message(an, tmp_path):
+def test_incomplete_sweep_writes_nothing(an, tmp_path):
     path = write_csv(tmp_path / "a.csv", fake_rows(an, drop=lambda r: r["seed"] == 2))
-    with pytest.raises(SystemExit, match="runs missing"):
-        an.main([str(path), "--out-dir", str(tmp_path / "out")])
+    with pytest.raises(ValueError, match="runs missing"):
+        an.write_report([path], tmp_path / "out")
+    assert not (tmp_path / "out").exists()
 
 
 def test_fraction_to_match_interpolates_in_log_fraction(an):

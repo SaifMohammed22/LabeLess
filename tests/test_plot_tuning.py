@@ -1,20 +1,15 @@
 import csv
-import importlib.util
-from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "plot_tuning.py"
+from labeless.analysis import plots
 FIELDS = ["init", "protocol", "fraction", "seed", "epochs", "warmup_epochs", "batch_size",
           "peak_lr", "best_val_acc", "test_acc"]
 
 
 @pytest.fixture
 def pt():
-    spec = importlib.util.spec_from_file_location("plot_tuning", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return plots
 
 
 def write_run(path, protocol, lr, val):
@@ -48,14 +43,20 @@ def test_same_setting_twice_is_refused(pt, tmp_path):
 def test_writes_png_and_pdf(pt, tmp_path):
     paths = [write_run(tmp_path / "a.csv", "probe", 0.01, 0.72),
              write_run(tmp_path / "b.csv", "finetune", 0.0002, 0.81)]
-    out = tmp_path / "out" / "tuning.png"
-    pt.main([*map(str, paths), str(out)])
+    out = tmp_path / "tuning.png"
+    pt.plot_tuning(pt.read_tuning(paths), out)
     assert out.stat().st_size > 0 and out.with_suffix(".pdf").stat().st_size > 0
 
 
 def test_chosen_learning_rate_must_have_a_run(pt, tmp_path):
-    path = write_run(tmp_path / "a.csv", "probe", 0.01, 0.72)
-    with pytest.raises(SystemExit):
-        pt.main([str(path), str(tmp_path / "t.png"), "--chosen", "probe=0.5"])
-    pt.main([str(path), str(tmp_path / "t.png"), "--chosen", "probe=0.01"])
+    points = pt.read_tuning([write_run(tmp_path / "a.csv", "probe", 0.01, 0.72)])
+    with pytest.raises(ValueError, match="no probe run"):
+        pt.plot_tuning(points, tmp_path / "t.png", {"probe": 0.5})
+    pt.plot_tuning(points, tmp_path / "t.png", {"probe": 0.01})
     assert (tmp_path / "t.png").stat().st_size > 0
+
+
+def test_parse_chosen(pt):
+    assert pt.parse_chosen(["probe=0.01", "finetune=2e-4"]) == {"probe": 0.01, "finetune": 2e-4}
+    with pytest.raises(ValueError):
+        pt.parse_chosen(["linear=0.01"])

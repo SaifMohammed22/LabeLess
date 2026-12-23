@@ -1,17 +1,11 @@
-import importlib.util
-from pathlib import Path
-
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "run_sweep.py"
+from labeless.training import sweep as sweep_module
 
 
 @pytest.fixture
 def sweep():
-    spec = importlib.util.spec_from_file_location("run_sweep", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return sweep_module
 
 
 @pytest.fixture
@@ -34,37 +28,37 @@ def calls(sweep, monkeypatch):
 def args(tmp_path):
     ckpt = tmp_path / "encoder.pt"
     ckpt.touch()
-    return ["--device", "cpu", "--ckpt", str(ckpt), "--out", str(tmp_path / "results.csv")]
+    return {"device": "cpu", "ckpt": ckpt, "out": tmp_path / "results.csv"}
 
 
 def test_full_sweep_runs_36_settings_once(sweep, calls, args, tmp_path):
-    sweep.main(args)
+    sweep.run_sweep(**args)
 
     assert len(calls) == len(set(calls)) == 36
     assert len(sweep.read_results(tmp_path / "results.csv")) == 36
 
 
 def test_rerun_only_does_the_missing_runs(sweep, calls, args):
-    sweep.main([*args, "--seeds", "0"])
+    sweep.run_sweep(**args, seeds=[0])
     calls.clear()
 
-    sweep.main(args)
+    sweep.run_sweep(**args)
 
     assert len(calls) == 24
     assert {seed for *_, seed in calls} == {1, 2}
 
 
 def test_refuses_to_mix_budgets_in_one_csv(sweep, calls, args):
-    sweep.main([*args, "--epochs", "1"])
+    sweep.run_sweep(**args, epochs=1)
     calls.clear()
 
-    with pytest.raises(SystemExit, match="different budget"):
-        sweep.main(args)
+    with pytest.raises(ValueError, match="different budget"):
+        sweep.run_sweep(**args)
     assert calls == []
 
 
 def test_budget_is_the_same_for_both_inits(sweep, calls, args, tmp_path):
-    sweep.main(args)
+    sweep.run_sweep(**args)
 
     rows = sweep.read_results(tmp_path / "results.csv")
     for (init, *rest), row in rows.items():
@@ -73,8 +67,8 @@ def test_budget_is_the_same_for_both_inits(sweep, calls, args, tmp_path):
 
 
 def test_mae_init_needs_a_checkpoint(sweep, calls, tmp_path):
-    with pytest.raises(SystemExit, match="--ckpt"):
-        sweep.main(["--device", "cpu", "--out", str(tmp_path / "results.csv")])
+    with pytest.raises(ValueError, match="--ckpt"):
+        sweep.run_sweep(tmp_path / "results.csv", "cpu")
     assert calls == []
 
 
@@ -87,9 +81,9 @@ def test_peak_lr_and_batch_size_overrides(sweep):
 
 
 def test_refuses_to_mix_learning_rates_in_one_csv(sweep, calls, args):
-    sweep.main([*args, "--peak-lr", "0.0002"])
+    sweep.run_sweep(**args, peak_lr=0.0002)
     calls.clear()
 
-    with pytest.raises(SystemExit, match="different budget"):
-        sweep.main([*args, "--peak-lr", "0.001"])
+    with pytest.raises(ValueError, match="different budget"):
+        sweep.run_sweep(**args, peak_lr=0.001)
     assert calls == []
