@@ -7,7 +7,7 @@ single-LR fine-tuning is written as well; the core outputs do not change.
 from pathlib import Path
 
 from labeless.analysis.extension import compare_layer_decay, write_layer_decay_comparison
-from labeless.analysis.plots import plot_accuracy
+from labeless.analysis.plots import plot_accuracy, plot_layer_decay_comparison
 from labeless.analysis.results import load_results, summarize, write_labels_analysis, write_table
 
 
@@ -27,4 +27,5 @@ def write_report(csvs: list[Path], out_dir: Path, allow_partial: bool = False) -
     comparison = compare_layer_decay(runs)
     if comparison:  # only when layer-wise-decay runs are among the CSVs
         write_layer_decay_comparison(comparison, out_dir / "layer_decay_comparison.md")
+        plot_layer_decay_comparison(comparison, out_dir / "layer_decay_comparison.png")
     return len(runs)

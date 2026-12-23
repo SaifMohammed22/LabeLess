@@ -36,8 +36,9 @@ PEAK_LR = {"probe": 1e-2, "finetune": 2e-4}
 
 # Extension: fine-tuning with layer-wise LR decay ("finetune_lld"). Same budget as "finetune"; the
 # peak LR (of the head) and the decay are tuned separately, on validation accuracy only.
-# Placeholders until tuned: see scripts/cluster/tune_lld.bash.
-PEAK_LR["finetune_lld"] = 1e-3
+# Tuned on validation accuracy only (scripts/cluster/tune_lld.bash): MAE init, 10% labels, seed 0,
+# grid 5e-4..2e-3 x decay 0.65..0.85. The best peak LR is the edge of that grid.
+PEAK_LR["finetune_lld"] = 2e-3
 LAYER_DECAY = 0.75
 
 FIELDS = [*KEY_FIELDS, *BUDGET_FIELDS, "layer_decay", "best_val_acc", "test_acc"]

@@ -9,7 +9,18 @@ fine-tune) x 3 label fractions (1%, 10%, 100%) x 3 seeds = 36 runs.
 | `summary.csv`, `summary.md` | Test accuracy as mean and sample std over 3 seeds, per setting. |
 | `accuracy_vs_labels.png/.pdf` | Test accuracy against label fraction, error bars over seeds. |
 | `labels_analysis.md` | MAE-minus-random accuracy gap per label budget, and the random-init label budget that matches each MAE result. |
-| `tuning/tuning.png/.pdf` | Validation accuracy against peak learning rate, the basis for the chosen values. |
+| `tuning/tuning.png` | Validation accuracy against peak learning rate, the basis for the chosen values. |
+| `raw/results_s{seed}_mae_lld.csv` | The 9 layer-wise LR decay runs (extension), same columns plus `layer_decay`. |
+| `layer_decay_comparison.md/.png/.pdf` | Layer-wise LR decay against single-LR fine-tuning, paired by seed. |
+| `tuning/tuning_lld.png` | Validation accuracy over the peak LR x decay grid of the extension. |
+
+## Extension: layer-wise LR decay
+
+`finetune_lld` runs (MAE init, 3 fractions x 3 seeds) are written by `scripts/cluster/sweep_lld.bash`
+and compared with single-LR fine-tuning in `layer_decay_comparison.md`. The comparison uses the same
+budget and seeds for both. The peak LR (2e-3) and decay (0.75) were tuned on validation accuracy only
+(`scripts/cluster/tune_lld.bash`: MAE init, 10% labels, seed 0, 9 settings against 5 for the
+single-LR baseline). The tuned peak LR was the top of its grid, and a second tuning round was not run.
 
 ## Protocol
 

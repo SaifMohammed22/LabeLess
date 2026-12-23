@@ -126,6 +126,22 @@ Top-1 test accuracy on the 10,000 CIFAR-10 test images, mean ± std over 3 seeds
 
 Caveats: three seeds give only a rough standard deviation. The learning rates were tuned with the MAE initialization (10% labels, one seed) and reused for random init, which may favor MAE. Epochs, warmup and batch size were not tuned.
 
+### Extension: layer-wise learning-rate decay
+
+Full fine-tuning with layer-wise learning-rate decay (head at the peak learning rate, each block toward the embeddings scaled by a further factor of 0.75), compared with single-LR fine-tuning. Both start from the MAE checkpoint and use the same budget and seeds. Test accuracy, mean ± std over 3 seeds:
+
+| Labels | Single LR | Layer-wise decay | Difference (points) | Seeds where decay is better |
+|---|---|---|---|---|
+| 1% | 64.53 ± 1.33 | 66.88 ± 1.22 | +2.35 ± 2.46 | 3/3 |
+| 10% | 81.38 ± 0.13 | 82.49 ± 0.29 | +1.11 ± 0.22 | 3/3 |
+| 100% | 91.79 ± 0.21 | 92.69 ± 0.26 | +0.90 ± 0.36 | 3/3 |
+
+![Single-LR fine-tuning against layer-wise LR decay](results/layer_decay_comparison.png)
+
+- Layer-wise decay is better in every seed at every label fraction. The gains at 10% and 100% (about 1 point) are several times their paired standard deviation. At 1% the gain is larger (+2.35) but so is its spread (2.46), so with three seeds it is not clearly separated from noise.
+- Peak learning rate (2e-3) and decay (0.75) were tuned on validation accuracy only, with the MAE init, 10% labels and one seed ([tuning grid](results/tuning/tuning_lld.png)). The best peak learning rate was the largest in the grid, so a better setting may exist, and the extension had 9 tuning settings against 5 for the single-LR baseline.
+- Only the MAE init was run with layer-wise decay. The full table is in [results/layer_decay_comparison.md](results/layer_decay_comparison.md).
+
 ## Pretrained checkpoint
 
 The 800-epoch checkpoint is not stored in git. [Download it from Google Drive](https://drive.google.com/file/d/16xcLm0neA5vzFndDO-GuncKccOyYNInC/view?usp=sharing), save it as `outputs/last.zip` without unzipping it, and pass it to the sweep with `--ckpt outputs/last.zip`.

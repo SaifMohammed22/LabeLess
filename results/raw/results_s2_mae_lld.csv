@@ -1,0 +1,4 @@
+init,protocol,fraction,seed,epochs,warmup_epochs,batch_size,peak_lr,layer_decay,best_val_acc,test_acc
+mae,finetune_lld,0.01,2,100,10,64,0.002,0.75,0.6592,0.6658
+mae,finetune_lld,0.1,2,100,10,256,0.002,0.75,0.8174,0.8221
+mae,finetune_lld,1.0,2,50,5,256,0.002,0.75,0.9266,0.9282

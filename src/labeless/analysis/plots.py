@@ -162,3 +162,33 @@ def plot_lld_tuning(
     fig.savefig(out_png, dpi=300)
     fig.savefig(out_png.with_suffix(".pdf"))
     plt.close(fig)
+
+
+def plot_layer_decay_comparison(rows: list[dict], out_png: Path) -> None:
+    """Test accuracy of MAE fine-tuning with a single LR and with layer-wise LR decay, per label fraction.
+
+    `rows` comes from `labeless.analysis.extension.compare_layer_decay`.
+    """
+    fig, ax = plt.subplots(figsize=(6.5, 4.0))
+    fractions = [100 * r["fraction"] for r in rows]
+    for key, label, color, marker in [
+        ("baseline", f"single LR ({rows[0]['baseline_peak_lr']:g})", "#1f4e79", "o"),
+        ("extension", f"layer-wise decay ({rows[0]['peak_lr']:g}, x{rows[0]['layer_decay']:g})", "#c0602b", "s"),
+    ]:
+        ax.errorbar(
+            fractions,
+            [100 * r[f"{key}_mean"] for r in rows],
+            yerr=[0 if math.isnan(r[f"{key}_std"]) else 100 * r[f"{key}_std"] for r in rows],
+            color=color, marker=marker, linewidth=1.5, markersize=5, capsize=3, label=label,
+        )
+    ax.set_xscale("log")
+    ax.set_xticks([1, 10, 100], ["1%\n(450)", "10%\n(4,500)", "100%\n(45,000)"])
+    ax.minorticks_off()
+    ax.set_xlabel("Labeled training data")
+    ax.set_ylabel("Test accuracy (%)")
+    ax.grid(alpha=0.3)
+    ax.legend(frameon=False, fontsize=8, title="MAE init, full fine-tuning", title_fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out_png, dpi=300)
+    fig.savefig(out_png.with_suffix(".pdf"))
+    plt.close(fig)

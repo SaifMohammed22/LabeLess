@@ -91,3 +91,10 @@ def test_old_csvs_without_a_layer_decay_column_still_load(tmp_path):
     runs = results.load_results([path])
     assert len(runs) == 36 and all(r["layer_decay"] is None for r in runs)
     assert not math.isnan(results.summarize(runs)[("mae", "finetune", 0.1)]["test_mean"])
+
+
+def test_report_also_draws_the_comparison_figure(tmp_path):
+    csvs = [write_csv(tmp_path / "core.csv", core_rows()), write_csv(tmp_path / "lld.csv", lld_rows())]
+    report.write_report(csvs, tmp_path / "out")
+    assert (tmp_path / "out" / "layer_decay_comparison.png").stat().st_size > 0
+    assert (tmp_path / "out" / "layer_decay_comparison.pdf").stat().st_size > 0
