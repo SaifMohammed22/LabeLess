@@ -57,6 +57,8 @@ The sweep covers 2 initializations (random, MAE) x 2 protocols (linear probe, fu
 python scripts/run_sweep.py --device cuda --ckpt outputs/encoder.pt --out outputs/results.csv
 ```
 
+On a Slurm cluster, `scripts/cluster/sweep.bash` runs the same sweep as two array tasks, and `scripts/cluster/tune.bash` runs the learning-rate search. Edit the environment line and GPU request for your cluster, then `mkdir -p outputs/logs && sbatch scripts/cluster/sweep.bash`.
+
 `--ckpt` accepts an exported encoder or a full pretraining checkpoint. Results are appended run by run, and rerunning the command skips finished runs.
 
 A quick check on CPU, without a checkpoint:
@@ -64,6 +66,15 @@ A quick check on CPU, without a checkpoint:
 ```bash
 python scripts/run_sweep.py --device cpu --inits random --protocols probe --fractions 0.01 --seeds 0 --epochs 1 --out outputs/smoke.csv
 ```
+
+The cluster script writes one CSV per seed and init to `outputs/results_s{seed}_{init}.csv`, and the learning-rate search writes to `outputs/tune/`. Copy the sweep CSVs to `results/raw/` and the tuning CSVs to `results/tuning/`, then summarize the finished sweep (table, figure, labels analysis) and plot the learning-rate tuning:
+
+```bash
+python scripts/analyze_results.py results/raw/*.csv --out-dir results
+python scripts/plot_tuning.py results/tuning/*.csv results/tuning/tuning.png --chosen probe=0.01 finetune=0.0002
+```
+
+`analyze_results.py` refuses to run unless all 36 runs are present and both inits share one budget. See [results/README.md](results/README.md) for what each file in `results/` is.
 
 ### Tests
 
@@ -85,6 +96,25 @@ Reconstructions of validation images with 75% of the patches hidden, using the s
 Visible patches are copied from the original. Because the model predicts normalized patches, each predicted patch is rescaled with the true mean and variance of that patch, so these images show the predicted structure, not predicted brightness or color.
 
 
+## Classification results
+
+Top-1 test accuracy on the 10,000 CIFAR-10 test images, mean ± std over 3 seeds. Every run is trained with the same budget for both initializations; the learning rates were tuned on validation accuracy only.
+
+| Setting | 1% labels | 10% labels | 100% labels |
+|---|---|---|---|
+| random init, linear probe | 26.77 ± 1.47 | 34.10 ± 0.86 | 37.19 ± 1.37 |
+| random init, fine-tune | 32.58 ± 0.74 | 52.63 ± 0.62 | 77.58 ± 0.62 |
+| MAE init, linear probe | 64.60 ± 0.27 | 73.38 ± 0.12 | 75.55 ± 0.06 |
+| MAE init, fine-tune | 64.53 ± 1.33 | 81.38 ± 0.13 | 91.79 ± 0.21 |
+
+![Test accuracy against the fraction of labels used](results/accuracy_vs_labels.png)
+
+- MAE initialization is better than random initialization at every label budget and for both protocols.
+- With 1% of the labels (450 images), the MAE linear probe and the MAE fine-tune reach the same accuracy within noise (64.60 vs 64.53).
+- Read off the random-init fine-tune curve, the MAE fine-tune result at 1% labels (64.5%) corresponds to roughly 30% of the labels. This compares accuracy at label budgets; it is not a measure of annotation cost, and it is interpolated from three points ([details](results/labels_analysis.md)).
+
+Caveats: three seeds give only a rough standard deviation. The learning rates were tuned with the MAE initialization (10% labels, one seed) and reused for random init, which may favor MAE. Epochs, warmup and batch size were not tuned.
+
 ## Pretrained checkpoint
 
 The 800-epoch checkpoint is not stored in git. [Download it from Google Drive](https://drive.google.com/file/d/16xcLm0neA5vzFndDO-GuncKccOyYNInC/view?usp=sharing), save it as `outputs/last.zip` without unzipping it, and pass it to the sweep with `--ckpt outputs/last.zip`.
@@ -98,7 +128,6 @@ LabeLess/
 ├── assets/                  # figures used in this README
 ├── configs/
 │   ├── pretrain.yaml        # MAE pretraining hyperparameters
-│   ├── base.yaml
 │   └── dataset.yaml         # CIFAR-10 class names
 ├── data/
 │   ├── cifar10/             # downloaded dataset (not in git)
@@ -111,16 +140,21 @@ LabeLess/
 │   ├── export_encoder.py    # save the encoder without the decoder
 │   ├── plot_pretrain_loss.py
 │   ├── plot_reconstructions.py
-│   └── run_sweep.py         # Stage 2: the 36 classification runs
+│   ├── run_sweep.py         # Stage 2: the 36 classification runs
+│   ├── analyze_results.py   # Stage 2: merge CSVs, summary table, figure, labels analysis
+│   ├── plot_tuning.py       # Stage 2: learning-rate tuning plot
+│   └── cluster/             # Slurm scripts: sweep.bash, tune.bash
 ├── src/labeless/
 │   ├── dataset/             # splits, transforms, data loaders
 │   ├── models/              # patchify, ViT-Tiny encoder, MAE, classifier
-│   ├── training/            # pretraining, encoder export, fine-tuning
+│   ├── training/            # pretraining, encoder export, fine-tuning, the sweep
 │   ├── evaluation/          # top-1 accuracy
+│   ├── analysis/            # results merging and validation, summary table, figures
 │   ├── visualization/       # MAE reconstructions
-│   └── utils/
+│   └── settings.py          # the experiment grid (inits, protocols, fractions, seeds)
+├── results/                 # final Stage 2 results (in git), see results/README.md
 ├── tests/                   # pytest suite
-├── outputs/                 # checkpoints, logs, results (not in git)
+├── outputs/                 # checkpoints and logs (not in git)
 └── pyproject.toml
 ```
 
