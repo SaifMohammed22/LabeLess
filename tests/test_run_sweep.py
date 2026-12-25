@@ -13,7 +13,7 @@ def calls(sweep, monkeypatch):
     """Replace training with a stub that records which runs were started."""
     started = []
 
-    def fake_run_one(init, protocol, fraction, seed, ckpt_path, device, budget, num_workers):
+    def fake_run_one(init, protocol, fraction, seed, ckpt_path, device, budget, num_workers, save_path=None):
         started.append((init, protocol, fraction, seed))
         return {
             "init": init, "protocol": protocol, "fraction": fraction, "seed": seed,
@@ -144,3 +144,37 @@ def test_run_one_passes_the_layer_decay_to_finetune(sweep, monkeypatch, tmp_path
     seen.clear()
     sweep.run_one("random", "finetune", 0.01, 0, None, "cpu", sweep.budget_for("finetune", 0.01))
     assert seen["layer_decay"] is None
+
+
+def test_save_dir_gives_each_run_its_own_weights_file(sweep, monkeypatch, args, tmp_path):
+    paths = []
+
+    def fake_run_one(init, protocol, fraction, seed, ckpt_path, device, budget, num_workers, save_path=None):
+        paths.append(save_path)
+        return {
+            "init": init, "protocol": protocol, "fraction": fraction, "seed": seed,
+            **budget, "best_val_acc": 0.5, "test_acc": 0.4,
+        }
+
+    monkeypatch.setattr(sweep, "run_one", fake_run_one)
+    sweep.run_sweep(**args, inits=["mae"], protocols=["finetune"], fractions=[0.1], seeds=[0, 1],
+                    save_dir=tmp_path / "weights")
+    assert paths == [tmp_path / "weights" / "mae_finetune_0.1_s0.pt", tmp_path / "weights" / "mae_finetune_0.1_s1.pt"]
+
+    paths.clear()
+    sweep.run_sweep(**{**args, "out": tmp_path / "other.csv"}, inits=["mae"], protocols=["finetune"],
+                    fractions=[0.1], seeds=[0])
+    assert paths == [None]  # off by default
+
+
+def test_run_one_saves_the_trained_classifier(sweep, monkeypatch, tmp_path):
+    import torch
+    from torch.utils.data import DataLoader, TensorDataset
+
+    data = TensorDataset(torch.randn(8, 3, 32, 32), torch.randint(0, 10, (8,)))
+    monkeypatch.setattr(sweep, "get_loaders", lambda *a, **k: tuple(DataLoader(data, batch_size=4) for _ in range(3)))
+    path = tmp_path / "w" / "run.pt"
+    budget = sweep.budget_for("probe", 0.01, epochs=1)
+    sweep.run_one("random", "probe", 0.01, 0, None, "cpu", budget, 0, path)
+    state = torch.load(path)
+    assert any(k.startswith("encoder.") for k in state) and any(k.startswith("head.") for k in state)

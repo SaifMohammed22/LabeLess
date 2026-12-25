@@ -57,6 +57,8 @@ The sweep covers 2 initializations (random, MAE) x 2 protocols (linear probe, fu
 python scripts/run_sweep.py --device cuda --ckpt outputs/encoder.pt --out outputs/results.csv
 ```
 
+Add `--save-dir outputs/weights` to also keep each run's best-validation weights as `{init}_{protocol}_{fraction}_s{seed}.pt`. It is off by default, and the folder is ignored by git because `outputs/` is.
+
 On a Slurm cluster, `scripts/cluster/sweep.bash` runs the same sweep as two array tasks, and `scripts/cluster/tune.bash` runs the learning-rate search. Edit the environment line and GPU request for your cluster, then `mkdir -p outputs/logs && sbatch scripts/cluster/sweep.bash`.
 
 `--ckpt` accepts an exported encoder or a full pretraining checkpoint. Results are appended run by run, and rerunning the command skips finished runs.

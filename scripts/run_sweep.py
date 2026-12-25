@@ -36,6 +36,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--peak-lr", type=float, help="override the peak learning rate (for tuning)")
     parser.add_argument("--batch-size", type=int, help="override the batch size (for tuning)")
     parser.add_argument("--layer-decay", type=float, help="layer-wise LR decay factor, for finetune_lld (for tuning)")
+    parser.add_argument("--save-dir", type=Path,
+                        help="save each run's best-validation weights here as {init}_{protocol}_{fraction}_s{seed}.pt "
+                             "(about 22 MB each; off by default)")
     parser.add_argument("--num-workers", type=int, default=2)
     args = parser.parse_args(argv)
 
@@ -44,7 +47,7 @@ def main(argv: list[str] | None = None) -> None:
     try:
         run_sweep(
             args.out, args.device, args.ckpt, args.inits, args.protocols, args.fractions, args.seeds,
-            args.epochs, args.peak_lr, args.batch_size, args.num_workers, args.layer_decay,
+            args.epochs, args.peak_lr, args.batch_size, args.num_workers, args.layer_decay, args.save_dir,
         )
     except ValueError as error:
         sys.exit(str(error))

@@ -77,8 +77,12 @@ def run_one(
     device: str,
     budget: dict,
     num_workers: int = 2,
+    save_path: Path | None = None,
 ) -> dict:
-    """Train and test one setting; return a CSV row with the FIELDS keys."""
+    """Train and test one setting; return a CSV row with the FIELDS keys.
+
+    If `save_path` is given, the best-validation weights of the whole classifier are saved there.
+    """
     torch.manual_seed(seed)  # before the model, so its random weights follow the seed
     model = Classifier(ckpt_path if init == "mae" else None, freeze=protocol == "probe")
     loaders = get_loaders(fraction, budget["batch_size"], seed, num_workers)
@@ -88,6 +92,7 @@ def run_one(
         warmup_epochs=budget["warmup_epochs"],
         peak_lr=budget["peak_lr"],
         layer_decay=budget.get("layer_decay"),
+        save_path=save_path,
     )
     return {
         "init": init, "protocol": protocol, "fraction": fraction, "seed": seed,
@@ -130,12 +135,15 @@ def run_sweep(
     batch_size: int | None = None,
     num_workers: int = 2,
     layer_decay: float | None = None,
+    save_dir: Path | None = None,
 ) -> None:
     """Run the requested settings, appending each result to `out` and skipping finished ones.
 
     `epochs`, `peak_lr`, `batch_size` and `layer_decay` override the budget (smoke tests, tuning);
     `layer_decay` only matters for the finetune_lld protocol. Raises ValueError
     before training anything if the arguments are invalid or `out` holds runs with another budget.
+    With `save_dir`, each run's best-validation weights are saved as
+    `{init}_{protocol}_{fraction}_s{seed}.pt` (state dict of the whole classifier).
     """
     if "mae" in inits and (ckpt is None or not Path(ckpt).is_file()):
         raise ValueError(f"The mae init needs --ckpt pointing to a checkpoint file, got {ckpt}.")
@@ -169,9 +177,10 @@ def run_sweep(
             print(f"{name}: already done, skipping")
             continue
         print(name, flush=True)
+        save_path = None if save_dir is None else Path(save_dir) / f"{init}_{protocol}_{fraction}_s{seed}.pt"
         row = run_one(
             init, protocol, fraction, seed, ckpt, device,
-            budget_for(protocol, fraction, **overrides), num_workers,
+            budget_for(protocol, fraction, **overrides), num_workers, save_path,
         )
         append_result(out, row)
         print(f"  val {row['best_val_acc']:.4f}  test {row['test_acc']:.4f}")
